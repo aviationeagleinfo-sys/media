@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dettaglio Volo FR 466 - Aviation Eagle</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+        @page {
+            size: A4;
+            margin: 15mm 12mm;
+            background-color: #f8fafc;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+            margin: 0;
+            padding: 20px;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .main-container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+            border: 1px solid #e2e8f0;
+            overflow: hidden;
+        }
+        .header {
+            background-color: #0f172a;
+            color: #ffffff;
+            padding: 24px 32px;
+            display: table;
+            width: 100%;
+        }
+        .header-cell-left {
+            display: table-cell;
+            vertical-align: middle;
+            text-align: left;
+        }
+        .header-cell-right {
+            display: table-cell;
+            vertical-align: middle;
+            text-align: right;
+        }
+        .brand-logo {
+            max-height: 48px;
+            width: auto;
+        }
+        .header-title {
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            margin: 0;
+            color: #f8fafc;
+        }
+        .header-subtitle {
+            font-size: 13px;
+            color: #94a3b8;
+            margin-top: 4px;
+        }
+        .content {
+            padding: 32px;
+        }
+        .flight-card {
+            background: #f1f5f9;
+            border-radius: 10px;
+            border: 1px solid #cbd5e1;
+            padding: 24px;
+            margin-bottom: 24px;
+        }
+        .airline-row {
+            display: table;
+            width: 100%;
+            margin-bottom: 20px;
+            border-bottom: 2px dashed #cbd5e1;
+            padding-bottom: 16px;
+        }
+        .airline-info {
+            display: table-cell;
+            vertical-align: middle;
+        }
+        .airline-logo-img {
+            max-height: 36px;
+            vertical-align: middle;
+            margin-right: 12px;
+        }
+        .airline-name {
+            font-size: 18px;
+            font-weight: 700;
+            color: #0f172a;
+            display: inline-block;
+            vertical-align: middle;
+        }
+        .flight-number-badge {
+            display: table-cell;
+            vertical-align: middle;
+            text-align: right;
+        }
+        .badge {
+            background-color: #2563eb;
+            color: #ffffff;
+            font-weight: 700;
+            font-size: 14px;
+            padding: 6px 16px;
+            border-radius: 20px;
+            display: inline-block;
+        }
+        .route-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+        .route-cell {
+            width: 33.33%;
+            vertical-align: middle;
+            text-align: center;
+        }
+        .route-cell.left { text-align: left; }
+        .route-cell.right { text-align: right; }
+
+        .airport-code {
+            font-size: 32px;
+            font-weight: 800;
+            color: #1e293b;
+            margin: 0;
+        }
+        .airport-city {
+            font-size: 14px;
+            color: #64748b;
+            font-weight: 600;
+            margin-top: 2px;
+        }
+        .time-main {
+            font-size: 22px;
+            font-weight: 700;
+            color: #2563eb;
+            margin-top: 6px;
+        }
+        .time-note {
+            font-size: 12px;
+            color: #059669;
+            font-weight: 600;
+            margin-top: 2px;
+        }
+        .flight-arrow {
+            font-size: 24px;
+            color: #94a3b8;
+        }
+        .duration-badge {
+            font-size: 12px;
+            color: #475569;
+            background: #e2e8f0;
+            padding: 4px 10px;
+            border-radius: 12px;
+            display: inline-block;
+            margin-top: 4px;
+        }
+
+        .details-grid {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 12px;
+            margin-left: -12px;
+            margin-right: -12px;
+        }
+        .detail-box {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 16px;
+            vertical-align: top;
+            width: 50%;
+        }
+        .detail-box-title {
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: #64748b;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+        .detail-item {
+            font-size: 14px;
+            margin-bottom: 6px;
+            color: #334155;
+        }
+        .detail-item strong {
+            color: #0f172a;
+        }
+
+        .action-container {
+            text-align: center;
+            padding: 20px;
+            background-color: #f8fafc;
+            border-top: 1px solid #e2e8f0;
+        }
+        .btn-download {
+            background-color: #2563eb;
+            color: white;
+            font-size: 16px;
+            font-weight: 600;
+            padding: 12px 28px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.3);
+            transition: background-color 0.2s;
+        }
+        .btn-download:hover {
+            background-color: #1d4ed8;
+        }
+
+        .footer {
+            text-align: center;
+            padding: 16px;
+            font-size: 12px;
+            color: #94a3b8;
+            border-top: 1px solid #f1f5f9;
+        }
+
+        @media print {
+            body {
+                background: white;
+                padding: 0;
+            }
+            .main-container {
+                box-shadow: none;
+                border: none;
+                max-width: 100%;
+            }
+            .action-container {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="main-container" id="ticket-container">
+    <div class="header">
+        <div class="header-cell-left">
+            <h1 class="header-title">ITINERARIO DI VIAGGIO</h1>
+            <div class="header-subtitle">Scheda dettagliata del volo inserito</div>
+        </div>
+        <div class="header-cell-right">
+            <img src="https://static.wixstatic.com/media/261a20_17a3096e81d4493487d5522533f5c547~mv2.png/v1/fill/w_199,h_87,al_c,q_85,usm_0.66_1.00_0.01,enc_avif,quality_auto/Aviation%20EAgle%20Compact%20White%20TM%20RBG.png" alt="Aviation Eagle Logo" class="brand-logo">
+        </div>
+    </div>
+
+    <div class="content">
+        <!-- Flight Summary Card -->
+        <div class="flight-card">
+            <div class="airline-row">
+                <div class="airline-info">
+                    <img src="https://media.aviationeagle.co.uk/loghi/europa/Ryanair.png" alt="Ryanair" class="airline-logo-img">
+                    <span class="airline-name"></span>
+                </div>
+                <div class="flight-number-badge">
+                    <span class="badge">Volo FR 466</span>
+                </div>
+            </div>
+
+            <table class="route-table">
+                <tr>
+                    <td class="route-cell left">
+                        <div class="airport-code">STN</div>
+                        <div class="airport-city">Londra</div>
+                        <div class="time-main">12:20</div>
+                        <div class="time-note">13:20 ora di Roma</div>
+                    </td>
+                    <td class="route-cell">
+                        <div class="flight-arrow">✈</div>
+                        <div class="duration-badge">Durata: 2h 00m</div>
+                    </td>
+                    <td class="route-cell right">
+                        <div class="airport-code">TRN</div>
+                        <div class="airport-city">Torino</div>
+                        <div class="time-main">15:20</div>
+                        <div class="time-note">Ora locale (CET)</div>
+                    </td>
+                </tr>
+            </table>
+        </div>
+
+        <!-- Details Box Grid -->
+        <table class="details-grid">
+            <tr>
+                <td class="detail-box">
+                    <div class="detail-box-title">📍 Dettagli Tratta & Operativo</div>
+                    <div class="detail-item"><strong>Compagnia:</strong> Ryanair</div>
+                    <div class="detail-item"><strong>Codice Volo:</strong> FR 3466</div>
+                    <div class="detail-item"><strong>Origine:</strong> Londra Stansted (STN)</div>
+                    <div class="detail-item"><strong>Destinazione:</strong>  Torino Caselle (TRN)</div>
+                </td>
+                <td class="detail-box">
+                    <div class="detail-box-title">⏰ Orari & Fuso Orario</div>
+                    <div class="detail-item"><strong>Partenza (STN):</strong> 12:20 (Ora locale Londra)</div>
+                    <div class="detail-item"><strong>Arrivo (TRN):</strong> 15:20</div>
+                    <div class="detail-item"><strong>Arrivo (Ora di Roma):</strong> 12:10</div>
+                    <div class="detail-item"><strong>Differenza Fuso:</strong> +1 ora a Roma</div>
+                </td>
+            </tr>
+        </table>
+    </div>
+
+    <div class="action-container" id="action-buttons">
+        <button class="btn-download" onclick="scaricaPDF()">📄 Scarica PDF / Stampa</button>
+    </div>
+
+    <div class="footer">
+        Generato da Aviation Eagle • Documento ottimizzato per consultazione e stampa
+    </div>
+</div>
+
+<script>
+function scaricaPDF() {
+    var defaultName = "Volo_FR466_STN_TRN";
+    var userFileName = prompt("Inserisci il nome con cui desideri salvare il file PDF:", defaultName);
+    
+    if (userFileName === null) {
+        return; // Utente ha annullato
+    }
+    
+    var cleanName = userFileName.trim();
+    if (cleanName === "") {
+        cleanName = defaultName;
+    }
+    
+    if (cleanName.toLowerCase().endsWith('.pdf')) {
+        cleanName = cleanName.substring(0, cleanName.length - 4);
+    }
+    
+    var originalTitle = document.title;
+    document.title = cleanName;
+
+    if (typeof html2pdf !== 'undefined') {
+        var element = document.getElementById('ticket-container');
+        var actionBtns = document.getElementById('action-buttons');
+        actionBtns.style.display = 'none';
+
+        var opt = {
+            margin:       10,
+            filename:     cleanName + '.pdf',
+            image:        { type: 'jpeg', quality: 0.98 },
+            html2canvas:  { scale: 2, useCORS: true, logging: false },
+            jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        };
+
+        html2pdf().set(opt).from(element).save().then(function() {
+            actionBtns.style.display = 'block';
+            document.title = originalTitle;
+        }).catch(function(err) {
+            console.error('Errore html2pdf, avvio stampa standard:', err);
+            actionBtns.style.display = 'block';
+            window.print();
+            document.title = originalTitle;
+        });
+    } else {
+        window.print();
+        document.title = originalTitle;
+    }
+}
+</script>
+
+</body>
+</html>
