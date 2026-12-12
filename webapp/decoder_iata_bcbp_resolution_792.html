@@ -1,0 +1,2039 @@
+<!DOCTYPE html>
+<html lang="it" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;">
+  <title>IATA BCBP Decoder — Ispettore Carte d'Imbarco (Res. 792)</title>
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & TEMI (CHIARO / SCURO)
+       ========================================================================== */
+    :root {
+      --bg-app: #f1f5f9;
+      --bg-surface: #ffffff;
+      --bg-surface-alt: #f8fafc;
+      --bg-elevated: #ffffff;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --accent: #0284c7;
+      --accent-hover: #0369a1;
+      --accent-soft: #e0f2fe;
+      --accent-text: #0369a1;
+      --success: #059669;
+      --success-bg: #ecfdf5;
+      --success-border: #a7f3d0;
+      --warning: #d97706;
+      --warning-bg: #fffbeb;
+      --warning-border: #fde68a;
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --danger-border: #fecaca;
+      --bp-header-bg: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%);
+      --bp-header-text: #f8fafc;
+      --bp-stub-bg: #f8fafc;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+      --shadow-lg: 0 10px 25px rgba(15, 23, 42, 0.1);
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 16px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+      /* Colori Ispettore Raw */
+      --seg-mu-bg: #dbeafe; --seg-mu-fg: #1e40af; --seg-mu-bd: #93c5fd;
+      --seg-mr-bg: #d1fae5; --seg-mr-fg: #065f46; --seg-mr-bd: #6ee7b7;
+      --seg-cu-bg: #ede9fe; --seg-cu-fg: #5b21b6; --seg-cu-bd: #c4b5fd;
+      --seg-cr-bg: #fef3c7; --seg-cr-fg: #92400e; --seg-cr-bd: #fcd34d;
+      --seg-au-bg: #f1f5f9; --seg-au-fg: #334155; --seg-au-bd: #cbd5e1;
+      --seg-sec-bg: #fee2e2; --seg-sec-fg: #991b1b; --seg-sec-bd: #fca5a5;
+    }
+
+    [data-theme="dark"] {
+      --bg-app: #0b1120;
+      --bg-surface: #111827;
+      --bg-surface-alt: #1e293b;
+      --bg-elevated: #1e293b;
+      --border: #273549;
+      --border-strong: #334155;
+      --text-primary: #f1f5f9;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #7dd3fc;
+      --accent-soft: rgba(56, 189, 248, 0.15);
+      --accent-text: #7dd3fc;
+      --success: #34d399;
+      --success-bg: rgba(16, 185, 129, 0.12);
+      --success-border: rgba(52, 211, 153, 0.35);
+      --warning: #fbbf24;
+      --warning-bg: rgba(245, 158, 11, 0.12);
+      --warning-border: rgba(251, 191, 36, 0.35);
+      --danger: #f87171;
+      --danger-bg: rgba(239, 68, 68, 0.12);
+      --danger-border: rgba(248, 113, 113, 0.35);
+      --bp-header-bg: linear-gradient(135deg, #020617 0%, #0f2942 100%);
+      --bp-header-text: #f8fafc;
+      --bp-stub-bg: #162032;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+      --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+      --shadow-lg: 0 10px 25px rgba(0, 0, 0, 0.5);
+
+      --seg-mu-bg: rgba(59, 130, 246, 0.22); --seg-mu-fg: #93c5fd; --seg-mu-bd: rgba(59, 130, 246, 0.5);
+      --seg-mr-bg: rgba(16, 185, 129, 0.22); --seg-mr-fg: #6ee7b7; --seg-mr-bd: rgba(16, 185, 129, 0.5);
+      --seg-cu-bg: rgba(139, 92, 246, 0.22); --seg-cu-fg: #c4b5fd; --seg-cu-bd: rgba(139, 92, 246, 0.5);
+      --seg-cr-bg: rgba(245, 158, 11, 0.22); --seg-cr-fg: #fcd34d; --seg-cr-bd: rgba(245, 158, 11, 0.5);
+      --seg-au-bg: rgba(148, 163, 184, 0.18); --seg-au-fg: #cbd5e1; --seg-au-bd: rgba(148, 163, 184, 0.4);
+      --seg-sec-bg: rgba(239, 68, 68, 0.22); --seg-sec-fg: #fca5a5; --seg-sec-bd: rgba(239, 68, 68, 0.5);
+    }
+
+    /* ==========================================================================
+       RESET & LAYOUT BASE
+       ========================================================================== */
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-sans);
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    @media (min-width: 768px) {
+      .container { padding: 24px 28px 48px; }
+    }
+
+    /* ==========================================================================
+       HEADER & BADGE SICUREZZA
+       ========================================================================== */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding-bottom: 18px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: var(--bp-header-bg);
+      color: #38bdf8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: var(--shadow-sm);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-subtitle {
+      margin: 0;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .topbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .offline-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--success-bg);
+      border: 1px solid var(--success-border);
+      color: var(--success);
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    .offline-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
+    }
+
+    /* ==========================================================================
+       PULSANTI & CONTROLLI
+       ========================================================================== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+      min-height: 36px;
+    }
+
+    .btn:hover { background: var(--bg-surface-alt); border-color: var(--accent); }
+    .btn:active { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+
+    .btn-danger {
+      color: var(--danger);
+      border-color: var(--danger-border);
+      background: var(--danger-bg);
+    }
+    .btn-danger:hover { filter: brightness(0.96); border-color: var(--danger); }
+
+    .btn-sm {
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      min-height: 30px;
+    }
+
+    /* ==========================================================================
+       CARD INPUT
+       ========================================================================== */
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 20px;
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .input-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .bcbp-textarea {
+      width: 100%;
+      min-height: 92px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border-strong);
+      background: var(--bg-surface-alt);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 0.92rem;
+      line-height: 1.5;
+      resize: vertical;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .bcbp-textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .controls-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .select-input {
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface-alt);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    .examples-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border);
+    }
+
+    .examples-label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    /* ==========================================================================
+       BARRA DI STATO / DIAGNOSTICA
+       ========================================================================== */
+    .status-banner {
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      margin-bottom: 20px;
+      border: 1px solid var(--border);
+      display: none;
+    }
+    .status-banner.visible { display: block; }
+    .status-banner.valid { background: var(--success-bg); border-color: var(--success-border); color: var(--success); }
+    .status-banner.warning { background: var(--warning-bg); border-color: var(--warning-border); color: var(--warning); }
+    .status-banner.error { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger); }
+
+    .status-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 0.92rem;
+    }
+
+    .diag-list {
+      margin: 10px 0 0;
+      padding-left: 18px;
+      font-size: 0.83rem;
+      color: var(--text-primary);
+    }
+    .diag-list li { margin-bottom: 4px; }
+
+    /* ==========================================================================
+       ANTEPRIMA VISIVA CARTA D'IMBARCO
+       ========================================================================== */
+    .bp-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+      margin-bottom: 22px;
+    }
+
+    .boarding-pass {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: var(--shadow-md);
+    }
+
+    .bp-top {
+      background: var(--bp-header-bg);
+      color: var(--bp-header-text);
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .bp-airline {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .bp-airline-code {
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 1rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.2);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+
+    .bp-airline-name {
+      font-weight: 700;
+      font-size: 0.98rem;
+    }
+
+    .bp-leg-tag {
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .bp-body {
+      display: grid;
+      grid-template-columns: 1fr;
+    }
+
+    @media (min-width: 820px) {
+      .bp-body {
+        grid-template-columns: 2.3fr 1fr;
+      }
+    }
+
+    .bp-main {
+      padding: 20px;
+    }
+
+    .bp-stub {
+      padding: 20px;
+      background: var(--bp-stub-bg);
+      border-top: 2px dashed var(--border-strong);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    @media (min-width: 820px) {
+      .bp-stub {
+        border-top: none;
+        border-left: 2px dashed var(--border-strong);
+      }
+    }
+
+    .bp-route {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 18px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .bp-airport {
+      flex: 1;
+    }
+    .bp-airport.right { text-align: right; }
+
+    .bp-iata {
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      line-height: 1.05;
+      color: var(--text-primary);
+    }
+
+    .bp-city {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .bp-plane-divider {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      color: var(--accent);
+      min-width: 72px;
+    }
+
+    .bp-flight-pill {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+    }
+
+    .bp-fields {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+      gap: 14px;
+    }
+
+    .bp-field-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    .bp-field-val {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-top: 2px;
+      word-break: break-word;
+    }
+
+    .bp-field-val.mono { font-family: var(--font-mono); }
+    .bp-field-val.seat { font-size: 1.35rem; color: var(--accent); font-family: var(--font-mono); }
+
+    .bp-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 14px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: var(--bg-surface-alt);
+      color: var(--text-secondary);
+    }
+    .pill.accent { background: var(--accent-soft); border-color: transparent; color: var(--accent-text); }
+    .pill.success { background: var(--success-bg); border-color: var(--success-border); color: var(--success); }
+    .pill.warning { background: var(--warning-bg); border-color: var(--warning-border); color: var(--warning); }
+    .pill.danger { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger); }
+
+    /* ==========================================================================
+       TABS & TABELLE DETTAGLIO
+       ========================================================================== */
+    .tabs-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .tabs-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tab-btn {
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--bg-surface-alt);
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    .mono-cell {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .section-subtitle {
+      margin: 18px 0 10px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .section-subtitle:first-child { margin-top: 0; }
+
+    /* ==========================================================================
+       ISPETTORE RAW INTERATTIVO
+       ========================================================================== */
+    .raw-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+    }
+
+    .seg-mu { background: var(--seg-mu-bg); color: var(--seg-mu-fg); border-color: var(--seg-mu-bd); }
+    .seg-mr { background: var(--seg-mr-bg); color: var(--seg-mr-fg); border-color: var(--seg-mr-bd); }
+    .seg-cu { background: var(--seg-cu-bg); color: var(--seg-cu-fg); border-color: var(--seg-cu-bd); }
+    .seg-cr { background: var(--seg-cr-bg); color: var(--seg-cr-fg); border-color: var(--seg-cr-bd); }
+    .seg-au { background: var(--seg-au-bg); color: var(--seg-au-fg); border-color: var(--seg-au-bd); }
+    .seg-sec { background: var(--seg-sec-bg); color: var(--seg-sec-fg); border-color: var(--seg-sec-bd); }
+
+    .raw-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 14px;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface-alt);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      line-height: 1.4;
+    }
+
+    .raw-seg {
+      padding: 3px 5px;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      white-space: pre;
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+
+    .raw-seg:hover, .raw-seg.selected {
+      transform: translateY(-1px);
+      box-shadow: 0 0 0 2px var(--accent);
+    }
+
+    .raw-detail-box {
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-surface-alt);
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+    }
+
+    /* ==========================================================================
+       EMPTY STATE & TOAST
+       ========================================================================== */
+    .empty-state {
+      text-align: center;
+      padding: 44px 20px;
+      color: var(--text-muted);
+      background: var(--bg-surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-lg);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      font-size: 0.84rem;
+      font-weight: 600;
+      box-shadow: var(--shadow-lg);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 999;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- HEADER -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">IATA BCBP Decoder</h1>
+          <p class="brand-subtitle">Decodificatore e Ispettore Carte d'Imbarco — Standard IATA Resolution 792 (v1–v8)</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="offline-badge" title="Nessuna risorsa esterna, nessuna chiamata di rete">
+          <span class="offline-dot"></span>
+          <span>100% Offline &amp; Locale – Nessun dato lascia il browser</span>
+        </div>
+        <button type="button" id="themeToggle" class="btn btn-sm" aria-label="Cambia tema">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <span id="themeLabel">Tema Scuro</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- PANNELLO INPUT -->
+    <section class="card" aria-label="Inserimento stringa BCBP">
+      <div class="card-header">
+        <h2 class="card-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 5v14M8 5v14M12 5v14M17 5v14M21 5v14"/>
+          </svg>
+          Stringa Barcode (PDF417 / Aztec / QR)
+        </h2>
+        <div class="input-meta">
+          <span id="charCount">0 caratteri</span>
+          <label for="refYearSelect">Anno di riferimento:</label>
+          <select id="refYearSelect" class="select-input" title="Usato per le date giuliane quando Date of Issue non è presente"></select>
+        </div>
+      </div>
+
+      <textarea id="bcbpInput" class="bcbp-textarea" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="Incolla qui la stringa grezza della carta d'imbarco IATA BCBP (es. M1ROSSI/MARIO         E...)"></textarea>
+
+      <div class="controls-row">
+        <div class="controls-group">
+          <button type="button" id="decodeBtn" class="btn btn-primary">Decodifica</button>
+          <button type="button" id="clearBtn" class="btn btn-danger">Pulisci tutto</button>
+          <label class="toggle-label">
+            <input type="checkbox" id="stripNewlines" checked>
+            Rimuovi ritorni a capo automatici
+          </label>
+        </div>
+
+        <div class="controls-group" id="exportGroup">
+          <button type="button" id="copyJsonBtn" class="btn btn-sm" disabled>Copia JSON</button>
+          <button type="button" id="downloadJsonBtn" class="btn btn-sm" disabled>Scarica JSON</button>
+          <button type="button" id="downloadCsvBtn" class="btn btn-sm" disabled>Scarica CSV</button>
+        </div>
+      </div>
+
+      <div class="examples-bar">
+        <span class="examples-label">Esempi pronti:</span>
+        <button type="button" class="btn btn-sm example-btn" data-example="1">1. Volo Singolo Completo (ITA Airways FCO→JFK + Firma)</button>
+        <button type="button" class="btn btn-sm example-btn" data-example="2">2. Volo Multi-Tratta con Scalo (KLM MXP→AMS→OSL)</button>
+        <button type="button" class="btn btn-sm example-btn" data-example="3">3. Carta d'Imbarco Essenziale (British Airways LIN→LHR)</button>
+      </div>
+    </section>
+
+    <!-- BARRA STATO / DIAGNOSTICA -->
+    <div id="statusBanner" class="status-banner" role="status" aria-live="polite">
+      <div class="status-head">
+        <span id="statusTitle"></span>
+        <span id="statusMeta"></span>
+      </div>
+      <ul id="diagList" class="diag-list hidden"></ul>
+    </div>
+
+    <!-- STATO VUOTO -->
+    <div id="emptyState" class="empty-state">
+      <p style="margin:0 0 6px;font-weight:700;color:var(--text-primary);">Nessuna stringa BCBP caricata</p>
+      <p style="margin:0;font-size:0.86rem;">Incolla una stringa letta da un codice a barre PDF417/Aztec/QR oppure seleziona uno degli esempi qui sopra per iniziare l'analisi locale.</p>
+    </div>
+
+    <!-- RISULTATI -->
+    <main id="resultsArea" class="hidden">
+      <!-- ANTEPRIMA VISIVA CARTE D'IMBARCO -->
+      <section id="bpPreviewContainer" class="bp-grid" aria-label="Anteprima visiva carte d'imbarco"></section>
+
+      <!-- SCHEDE DETTAGLIATE -->
+      <section class="card">
+        <div class="tabs-header">
+          <div class="tabs-nav" role="tablist">
+            <button type="button" class="tab-btn active" data-tab="passenger" role="tab" aria-selected="true">1. Passeggero &amp; Biglietto</button>
+            <button type="button" class="tab-btn" data-tab="legs" role="tab" aria-selected="false">2. Dettaglio Tratte / Voli</button>
+            <button type="button" class="tab-btn" data-tab="security" role="tab" aria-selected="false">3. Sicurezza / Firma</button>
+            <button type="button" class="tab-btn" data-tab="raw" role="tab" aria-selected="false">4. Ispettore Raw</button>
+          </div>
+        </div>
+
+        <div id="tab-passenger" class="tab-panel active"></div>
+        <div id="tab-legs" class="tab-panel"></div>
+        <div id="tab-security" class="tab-panel"></div>
+        <div id="tab-raw" class="tab-panel"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ========================================================================
+         1. ESEMPI UFFICIALI INTEGRATI (VERIFICATI AL BYTE)
+         ======================================================================== */
+      const EXAMPLES = {
+        '1': 'M1ROSSI/MARIO         EXYZ789 FCOJFKAZ 0608 227C004A0012 14E>6181WM6226BAZ 00551234560012A055240123456702AZ AZ 0000123456789    2PCYLOUNGE^110MEUCIQDK9X7A2B3C',
+        '2': 'M2BIANCHI/GIULIA      EKLM456 MXPAMSKL 1630 310Y018F0084 323>60B2KK6310BKL 12074123456789000KL KLM456 AMSOSLKL 1147 310Y011A0085 61412074123456789000KL ',
+        '3': 'M1VERDI/LUCA          EABC123 LINLHRBA 0565 102M022C0105 100'
+      };
+
+      /* ========================================================================
+         2. DIZIONARI INTEGRATI (AEROPORTI, COMPAGNIE, CODICI IATA)
+         ======================================================================== */
+      const AIRPORTS = {
+        // Italia
+        FCO: 'Roma Fiumicino (IT)', CIA: 'Roma Ciampino (IT)', MXP: 'Milano Malpensa (IT)',
+        LIN: 'Milano Linate (IT)', BGY: 'Milano Bergamo (IT)', VCE: 'Venezia Marco Polo (IT)',
+        TSF: 'Treviso (IT)', BLQ: 'Bologna (IT)', NAP: 'Napoli (IT)', CTA: 'Catania (IT)',
+        PMO: 'Palermo (IT)', TRN: 'Torino (IT)', FLR: 'Firenze (IT)', PSA: 'Pisa (IT)',
+        VRN: 'Verona (IT)', BRI: 'Bari (IT)', BDS: 'Brindisi (IT)', CAG: 'Cagliari (IT)',
+        OLB: 'Olbia (IT)', AHO: 'Alghero (IT)', GOA: 'Genova (IT)', SUF: 'Lamezia Terme (IT)',
+        TRS: 'Trieste (IT)', AOI: 'Ancona (IT)', PEG: 'Perugia (IT)', PSR: 'Pescara (IT)',
+        // Europa
+        LHR: 'Londra Heathrow (UK)', LGW: 'Londra Gatwick (UK)', STN: 'Londra Stansted (UK)',
+        LTN: 'Londra Luton (UK)', LCY: 'Londra City (UK)', MAN: 'Manchester (UK)', EDI: 'Edimburgo (UK)',
+        CDG: 'Parigi Charles de Gaulle (FR)', ORY: 'Parigi Orly (FR)', NCE: 'Nizza (FR)', LYS: 'Lione (FR)', MRS: 'Marsiglia (FR)',
+        AMS: 'Amsterdam Schiphol (NL)', RTM: 'Rotterdam (NL)', EIN: 'Eindhoven (NL)',
+        FRA: 'Francoforte (DE)', MUC: 'Monaco di Baviera (DE)', BER: 'Berlino Brandenburg (DE)',
+        DUS: 'Düsseldorf (DE)', HAM: 'Amburgo (DE)', STR: 'Stoccarda (DE)', CGN: 'Colonia/Bonn (DE)',
+        MAD: 'Madrid Barajas (ES)', BCN: 'Barcellona El Prat (ES)', PMI: 'Palma di Maiorca (ES)',
+        AGP: 'Malaga (ES)', VLC: 'Valencia (ES)', SVQ: 'Siviglia (ES)', IBZ: 'Ibiza (ES)',
+        LIS: 'Lisbona (PT)', OPO: 'Porto (PT)', FAO: 'Faro (PT)',
+        ZRH: 'Zurigo (CH)', GVA: 'Ginevra (CH)', BSL: 'Basilea-Mulhouse (CH)',
+        VIE: 'Vienna (AT)', BRU: 'Bruxelles (BE)', CRL: 'Bruxelles Charleroi (BE)',
+        OSL: 'Oslo Gardermoen (NO)', BGO: 'Bergen (NO)', TRD: 'Trondheim (NO)', SVG: 'Stavanger (NO)',
+        ARN: 'Stoccolma Arlanda (SE)', GOT: 'Göteborg (SE)', CPH: 'Copenaghen (DK)', HEL: 'Helsinki (FI)',
+        DUB: 'Dublino (IE)', ATH: 'Atene (GR)', SKG: 'Salonicco (GR)', HER: 'Heraklion (GR)',
+        WAW: 'Varsavia (PL)', KRK: 'Cracovia (PL)', PRG: 'Praga (CZ)', BUD: 'Budapest (HU)',
+        OTP: 'Bucarest (RO)', SOF: 'Sofia (BG)', ZAG: 'Zagabria (HR)', IST: 'Istanbul (TR)', SAW: 'Istanbul Sabiha (TR)',
+        // Nord America
+        JFK: 'New York JFK (US)', EWR: 'Newark (US)', LGA: 'New York LaGuardia (US)',
+        BOS: 'Boston (US)', IAD: 'Washington Dulles (US)', MIA: 'Miami (US)', ATL: 'Atlanta (US)',
+        ORD: 'Chicago O\'Hare (US)', DFW: 'Dallas/Fort Worth (US)', DEN: 'Denver (US)',
+        LAX: 'Los Angeles (US)', SFO: 'San Francisco (US)', SEA: 'Seattle (US)', LAS: 'Las Vegas (US)',
+        YYZ: 'Toronto Pearson (CA)', YUL: 'Montréal (CA)', YVR: 'Vancouver (CA)', MEX: 'Città del Messico (MX)',
+        // Medio Oriente, Asia, Oceania, Sud America, Africa
+        DXB: 'Dubai (AE)', AUH: 'Abu Dhabi (AE)', DOH: 'Doha (QA)', TLV: 'Tel Aviv (IL)', RUH: 'Riad (SA)',
+        HND: 'Tokyo Haneda (JP)', NRT: 'Tokyo Narita (JP)', ICN: 'Seul Incheon (KR)',
+        SIN: 'Singapore Changi (SG)', HKG: 'Hong Kong (HK)', BKK: 'Bangkok (TH)',
+        PEK: 'Pechino Capital (CN)', PVG: 'Shanghai Pudong (CN)', DEL: 'Nuova Delhi (IN)', BOM: 'Mumbai (IN)',
+        SYD: 'Sydney (AU)', MEL: 'Melbourne (AU)', AKL: 'Auckland (NZ)',
+        GRU: 'San Paolo Guarulhos (BR)', EZE: 'Buenos Aires Ezeiza (AR)', BOG: 'Bogotà (CO)',
+        CAI: 'Il Cairo (EG)', CMN: 'Casablanca (MA)', JNB: 'Johannesburg (ZA)', CPT: 'Città del Capo (ZA)'
+      };
+
+      const AIRLINES = {
+        AZ: 'ITA Airways', KL: 'KLM Royal Dutch Airlines', BA: 'British Airways',
+        LH: 'Lufthansa', AF: 'Air France', FR: 'Ryanair', U2: 'easyJet',
+        W6: 'Wizz Air', VY: 'Vueling', IB: 'Iberia', UX: 'Air Europa',
+        LX: 'SWISS', OS: 'Austrian Airlines', SN: 'Brussels Airlines', EW: 'Eurowings',
+        SK: 'SAS Scandinavian Airlines', DY: 'Norwegian', AY: 'Finnair', TP: 'TAP Air Portugal',
+        EI: 'Aer Lingus', A3: 'Aegean Airlines', LO: 'LOT Polish Airlines', TK: 'Turkish Airlines',
+        EK: 'Emirates', QR: 'Qatar Airways', EY: 'Etihad Airways', SV: 'Saudia',
+        AA: 'American Airlines', DL: 'Delta Air Lines', UA: 'United Airlines', AC: 'Air Canada',
+        NH: 'ANA All Nippon Airways', JL: 'Japan Airlines', SQ: 'Singapore Airlines',
+        CX: 'Cathay Pacific', KE: 'Korean Air', QF: 'Qantas', LA: 'LATAM Airlines',
+        NO: 'Neos', EN: 'Air Dolomiti', V7: 'Volotea', HV: 'Transavia'
+      };
+
+      const PASSENGER_STATUS_MAP = {
+        '0': 'Non check-in (biglietto non emesso / non accettato)',
+        '1': 'Check-in effettuato',
+        '2': 'Bagaglio accettato / Passeggero non ancora check-in',
+        '3': 'Bagaglio e passeggero accettati (check-in completato)',
+        '4': 'Controlli di sicurezza superati',
+        '5': 'Gate superato (imbarcato)',
+        '6': 'Transito',
+        '7': 'Standby (lista d\'attesa)',
+        '8': 'Dati carta d\'imbarco rivalidati',
+        '9': 'Carta d\'imbarco originale'
+      };
+
+      const PASSENGER_DESC_MAP = {
+        '0': 'Adulto', '1': 'Uomo', '2': 'Donna', '3': 'Bambino',
+        '4': 'Neonato (Infant)', '5': 'Nessun passeggero / Bagaglio in cabina',
+        '6': 'Adulto con neonato', '7': 'Minore non accompagnato', 'X': 'Non specificato'
+      };
+
+      const SOURCE_MAP = {
+        W: 'Web / Online', K: 'Chiosco aeroporto', X: 'Trasferimento / Interline',
+        R: 'Chiosco remoto', M: 'Dispositivo Mobile', O: 'Agente aeroporto',
+        T: 'Agente città / Agenzia', V: 'Terze parti'
+      };
+
+      const DOC_TYPE_MAP = {
+        B: 'Boarding Pass (Carta d\'imbarco)',
+        I: 'Itinerary Receipt (Ricevuta itinerario)'
+      };
+
+      const SELECTEE_MAP = {
+        '0': 'Non selectee (controllo standard)',
+        '1': 'Selectee (SSSS — controllo sicurezza aggiuntivo)',
+        '3': 'TSA PreCheck'
+      };
+
+      const INTL_DOC_MAP = {
+        '0': 'Verifica documenti internazionali non richiesta',
+        '1': 'Verifica documenti internazionali richiesta',
+        '2': 'Verifica documenti internazionali già effettuata'
+      };
+
+      const COMPARTMENT_MAP = {
+        F: 'First Class', A: 'First Class (scontata)',
+        C: 'Business Class', J: 'Business Class (Premium)', D: 'Business Class', I: 'Business Class', Z: 'Business Class',
+        W: 'Premium Economy', P: 'Premium Economy / First',
+        Y: 'Economy Class', B: 'Economy', H: 'Economy', K: 'Economy', L: 'Economy',
+        M: 'Economy', N: 'Economy', Q: 'Economy', S: 'Economy', T: 'Economy',
+        V: 'Economy', X: 'Economy', O: 'Economy', G: 'Economy', E: 'Economy', U: 'Economy'
+      };
+
+      const MONTHS_IT = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'];
+
+      /* ========================================================================
+         3. STATO APPLICAZIONE & RIFERIMENTI DOM
+         ======================================================================== */
+      let lastResult = null;
+      let selectedSegmentIndex = -1;
+
+      const el = {
+        input: document.getElementById('bcbpInput'),
+        charCount: document.getElementById('charCount'),
+        refYear: document.getElementById('refYearSelect'),
+        stripNewlines: document.getElementById('stripNewlines'),
+        decodeBtn: document.getElementById('decodeBtn'),
+        clearBtn: document.getElementById('clearBtn'),
+        copyJsonBtn: document.getElementById('copyJsonBtn'),
+        downloadJsonBtn: document.getElementById('downloadJsonBtn'),
+        downloadCsvBtn: document.getElementById('downloadCsvBtn'),
+        statusBanner: document.getElementById('statusBanner'),
+        statusTitle: document.getElementById('statusTitle'),
+        statusMeta: document.getElementById('statusMeta'),
+        diagList: document.getElementById('diagList'),
+        emptyState: document.getElementById('emptyState'),
+        resultsArea: document.getElementById('resultsArea'),
+        bpPreview: document.getElementById('bpPreviewContainer'),
+        tabPassenger: document.getElementById('tab-passenger'),
+        tabLegs: document.getElementById('tab-legs'),
+        tabSecurity: document.getElementById('tab-security'),
+        tabRaw: document.getElementById('tab-raw'),
+        themeToggle: document.getElementById('themeToggle'),
+        themeLabel: document.getElementById('themeLabel'),
+        toast: document.getElementById('toast')
+      };
+
+      /* ========================================================================
+         4. UTILITY SICURE (DOM, DATE GIULIANE, PARSING CAMPI)
+         ======================================================================== */
+      function clearNode(node) {
+        while (node.firstChild) {
+          node.removeChild(node.firstChild);
+        }
+      }
+
+      function createEl(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        el.toast.textContent = msg;
+        el.toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          el.toast.classList.remove('show');
+        }, 2400);
+      }
+
+      function isLeapYear(year) {
+        return (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0);
+      }
+
+      function julianToDate(julianStr, year) {
+        const clean = julianStr.trim();
+        if (!/^\d{1,3}$/.test(clean)) return null;
+        const day = parseInt(clean, 10);
+        const maxDay = isLeapYear(year) ? 366 : 365;
+        if (day < 1 || day > maxDay) return null;
+        const d = new Date(Date.UTC(year, 0, 1));
+        d.setUTCDate(day);
+        const dd = String(d.getUTCDate()).padStart(2, '0');
+        const mm = MONTHS_IT[d.getUTCMonth()];
+        const iso = year + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + dd;
+        return { formatted: dd + ' ' + mm + ' ' + year, iso: iso, dayOfYear: day, year: year };
+      }
+
+      function resolveIssueDate(yddd, refYear) {
+        if (!/^\d{4}$/.test(yddd)) return null;
+        const lastDigit = parseInt(yddd[0], 10);
+        const dayStr = yddd.slice(1);
+        // Trova l'anno più vicino a refYear che termina con lastDigit
+        const baseDecade = Math.floor(refYear / 10) * 10;
+        const candidates = [baseDecade - 10 + lastDigit, baseDecade + lastDigit, baseDecade + 10 + lastDigit];
+        let bestYear = candidates[0];
+        let minDiff = Math.abs(bestYear - refYear);
+        for (let i = 1; i < candidates.length; i++) {
+          const diff = Math.abs(candidates[i] - refYear);
+          if (diff < minDiff) {
+            minDiff = diff;
+            bestYear = candidates[i];
+          }
+        }
+        return julianToDate(dayStr, bestYear);
+      }
+
+      function resolveFlightDate(julianStr, issueDateObj, refYear) {
+        if (!/^\d{3}$/.test(julianStr.trim())) return null;
+        const flightDay = parseInt(julianStr.trim(), 10);
+        if (issueDateObj) {
+          let targetYear = issueDateObj.year;
+          // Gestione rollover fine anno (es. emesso a dicembre per volo a gennaio)
+          if (flightDay < issueDateObj.dayOfYear - 30) {
+            targetYear += 1;
+          }
+          return julianToDate(julianStr, targetYear);
+        }
+        return julianToDate(julianStr, refYear);
+      }
+
+      function parsePassengerName(raw20) {
+        const trimmed = raw20.trim();
+        const slashIdx = trimmed.indexOf('/');
+        if (slashIdx === -1) {
+          return { full: trimmed, surname: trimmed, givenName: '', title: '' };
+        }
+        const surname = trimmed.slice(0, slashIdx).trim();
+        let given = trimmed.slice(slashIdx + 1).trim();
+        let title = '';
+        const titles = ['MRS', 'MISS', 'MSTR', 'PROF', 'MR', 'MS', 'DR'];
+        for (let i = 0; i < titles.length; i++) {
+          const t = titles[i];
+          if (given.endsWith(' ' + t)) {
+            title = t;
+            given = given.slice(0, -(t.length + 1)).trim();
+            break;
+          } else if (given.length > t.length + 1 && given.endsWith(t)) {
+            // Solo se preceduto da spazio o se chiaramente titolo
+            // Evita falsi positivi su nomi normali
+          }
+        }
+        const full = [title, given, surname].filter(Boolean).join(' ');
+        return { full: full, surname: surname, givenName: given, title: title };
+      }
+
+      function formatSeat(rawSeat) {
+        const s = rawSeat.trim();
+        if (!s) return 'Non assegnato';
+        if (['INF', 'GATE', 'SBY'].indexOf(s.toUpperCase()) !== -1) {
+          return s.toUpperCase();
+        }
+        const m = /^0*(\d+)([A-Z]?)$/i.exec(s);
+        if (m) return m[1] + m[2].toUpperCase();
+        return s;
+      }
+
+      function decodeBaggageAllowance(raw) {
+        const s = raw.trim().toUpperCase();
+        if (!s) return '';
+        const m = /^(\d{1,2})(K|L|PC)$/.exec(s);
+        if (!m) return s;
+        const qty = parseInt(m[1], 10);
+        if (m[2] === 'K') return qty + ' kg';
+        if (m[2] === 'L') return qty + ' lb';
+        if (m[2] === 'PC') return qty + (qty === 1 ? ' pezzo' : ' pezzi');
+        return s;
+      }
+
+      function parseHexLen(str, fieldLabel, diagnostics) {
+        if (str.length < 2 || !/^[0-9A-Fa-f]{2}$/.test(str)) {
+          diagnostics.errors.push(fieldLabel + ': valore esadecimale non valido ("' + str + '").');
+          return null;
+        }
+        return parseInt(str, 16);
+      }
+
+      /* ========================================================================
+         5. PARSER UFFICIALE IATA BCBP (RESOLUTION 792, v1–v8)
+         ======================================================================== */
+      function parseBCBP(rawInput, refYear) {
+        const diagnostics = { errors: [], warnings: [] };
+        const segments = [];
+
+        function addSeg(category, label, offset, rawVal, decodedVal, legIdx) {
+          segments.push({
+            category: category,
+            label: label,
+            offset: offset,
+            length: rawVal.length,
+            raw: rawVal,
+            decoded: decodedVal,
+            legIndex: legIdx
+          });
+        }
+
+        const str = rawInput;
+        if (!str || str.length === 0) {
+          return null;
+        }
+
+        // Verifica caratteri non ASCII
+        if (/[^\x20-\x7E]/.test(str)) {
+          diagnostics.warnings.push('Rilevati caratteri non ASCII stampabili nella stringa: potrebbero alterare gli offset IATA.');
+        }
+
+        if (str.length < 23) {
+          diagnostics.errors.push('Stringa troppo corta: il blocco Mandatory Unique richiede almeno 23 caratteri (trovati ' + str.length + ').');
+          return { valid: false, diagnostics: diagnostics, raw: str, segments: segments, mandatoryUnique: null, conditionalUnique: null, legs: [], security: null };
+        }
+
+        // --- 1. MANDATORY UNIQUE (23 caratteri) ---
+        const formatCode = str.slice(0, 1);
+        const legsChar = str.slice(1, 2);
+        const passengerNameRaw = str.slice(2, 22);
+        const eTicketInd = str.slice(22, 23);
+
+        if (formatCode !== 'M' && formatCode !== 'S') {
+          diagnostics.errors.push('Format Code non valido: atteso "M" o "S", trovato "' + formatCode + '".');
+        }
+        if (!/^[1-9]$/.test(legsChar)) {
+          diagnostics.errors.push('Number of Legs Encoded non valido: atteso 1–9, trovato "' + legsChar + '".');
+        }
+        const numLegs = /^[1-9]$/.test(legsChar) ? parseInt(legsChar, 10) : 1;
+        const parsedName = parsePassengerName(passengerNameRaw);
+
+        addSeg('mu', 'Format Code', 0, formatCode, formatCode === 'M' ? 'Standard Multi-Leg (M)' : (formatCode === 'S' ? 'Single Legacy (S)' : 'Sconosciuto'), null);
+        addSeg('mu', 'Number of Legs', 1, legsChar, numLegs + (numLegs === 1 ? ' tratta' : ' tratte'), null);
+        addSeg('mu', 'Passenger Name', 2, passengerNameRaw, parsedName.full, null);
+        addSeg('mu', 'Electronic Ticket Indicator', 22, eTicketInd, eTicketInd === 'E' ? 'Biglietto Elettronico (E)' : 'Altro / Non elettronico', null);
+
+        const mandatoryUnique = {
+          formatCode: formatCode,
+          numberOfLegs: numLegs,
+          passengerNameRaw: passengerNameRaw,
+          passengerName: parsedName,
+          electronicTicketIndicator: eTicketInd,
+          electronicTicketLabel: eTicketInd === 'E' ? 'Biglietto Elettronico' : 'Altro / Non specificato'
+        };
+
+        let cursor = 23;
+        let conditionalUnique = null;
+        let issueDateObj = null;
+        const legs = [];
+
+        // --- 2. ITERAZIONE TRATTE (LEGS) ---
+        for (let legIdx = 0; legIdx < numLegs; legIdx++) {
+          if (cursor + 37 > str.length) {
+            diagnostics.errors.push('Tratta ' + (legIdx + 1) + ': stringa troncata nel blocco Mandatory Repeated (servono 37 caratteri da offset ' + cursor + ', disponibili ' + (str.length - cursor) + ').');
+            break;
+          }
+
+          const legStart = cursor;
+          const pnr = str.slice(cursor, cursor + 7); cursor += 7;
+          const from = str.slice(cursor, cursor + 3); cursor += 3;
+          const to = str.slice(cursor, cursor + 3); cursor += 3;
+          const carrier = str.slice(cursor, cursor + 3); cursor += 3;
+          const flightNum = str.slice(cursor, cursor + 5); cursor += 5;
+          const julianDate = str.slice(cursor, cursor + 3); cursor += 3;
+          const compartment = str.slice(cursor, cursor + 1); cursor += 1;
+          const seatRaw = str.slice(cursor, cursor + 4); cursor += 4;
+          const checkInSeq = str.slice(cursor, cursor + 5); cursor += 5;
+          const paxStatus = str.slice(cursor, cursor + 1); cursor += 1;
+          const varSizeHex = str.slice(cursor, cursor + 2); cursor += 2;
+
+          const carrierClean = carrier.trim();
+          const flightClean = flightNum.trim();
+          const seatFormatted = formatSeat(seatRaw);
+          const varSize = parseHexLen(varSizeHex, 'Tratta ' + (legIdx + 1) + ' Variable Field Size', diagnostics);
+
+          addSeg('mr', 'PNR Code (Tratta ' + (legIdx + 1) + ')', legStart, pnr, pnr.trim(), legIdx);
+          addSeg('mr', 'Aeroporto Partenza', legStart + 7, from, from + (AIRPORTS[from] ? ' — ' + AIRPORTS[from] : ''), legIdx);
+          addSeg('mr', 'Aeroporto Arrivo', legStart + 10, to, to + (AIRPORTS[to] ? ' — ' + AIRPORTS[to] : ''), legIdx);
+          addSeg('mr', 'Operating Carrier', legStart + 13, carrier, carrierClean + (AIRLINES[carrierClean] ? ' — ' + AIRLINES[carrierClean] : ''), legIdx);
+          addSeg('mr', 'Flight Number', legStart + 16, flightNum, flightClean, legIdx);
+          const dateSegIndex = segments.length;
+          addSeg('mr', 'Date of Flight (Giuliano)', legStart + 21, julianDate, 'Giorno ' + julianDate, legIdx);
+          addSeg('mr', 'Compartment Code', legStart + 24, compartment, compartment + (COMPARTMENT_MAP[compartment] ? ' — ' + COMPARTMENT_MAP[compartment] : ''), legIdx);
+          addSeg('mr', 'Seat Number', legStart + 25, seatRaw, seatFormatted, legIdx);
+          addSeg('mr', 'Check-In Sequence', legStart + 29, checkInSeq, checkInSeq.trim(), legIdx);
+          addSeg('mr', 'Passenger Status', legStart + 34, paxStatus, PASSENGER_STATUS_MAP[paxStatus] || ('Codice ' + paxStatus), legIdx);
+          addSeg('mr', 'Variable Field Size (Hex)', legStart + 35, varSizeHex, varSize !== null ? varSize + ' caratteri' : 'Non valido', legIdx);
+
+          const legObj = {
+            index: legIdx,
+            mandatory: {
+              pnr: pnr.trim(),
+              from: from,
+              fromName: AIRPORTS[from] || 'Aeroporto sconosciuto',
+              to: to,
+              toName: AIRPORTS[to] || 'Aeroporto sconosciuto',
+              carrier: carrierClean,
+              carrierName: AIRLINES[carrierClean] || carrierClean,
+              flightNumber: flightClean,
+              julianDate: julianDate,
+              flightDate: null,
+              compartment: compartment,
+              compartmentLabel: COMPARTMENT_MAP[compartment] || 'Classe ' + compartment,
+              seatRaw: seatRaw,
+              seat: seatFormatted,
+              checkInSequence: checkInSeq.trim(),
+              passengerStatus: paxStatus,
+              passengerStatusLabel: PASSENGER_STATUS_MAP[paxStatus] || 'Sconosciuto',
+              varSizeHex: varSizeHex,
+              varSize: varSize
+            },
+            conditionalRepeated: null,
+            airlineUse: ''
+          };
+
+          // --- 3. BLOCCO VARIABILE DELLA TRATTA ---
+          if (varSize !== null && varSize > 0) {
+            let actualVarLen = varSize;
+            if (cursor + varSize > str.length) {
+              diagnostics.errors.push('Tratta ' + (legIdx + 1) + ': blocco variabile troncato (dichiarati ' + varSize + ' caratteri, disponibili ' + (str.length - cursor) + ').');
+              actualVarLen = Math.max(0, str.length - cursor);
+            }
+
+            const varStart = cursor;
+            const varEnd = cursor + actualVarLen;
+            let vCur = varStart;
+
+            // 3a. Conditional Unique (SOLO sulla prima tratta se inizia con '>')
+            if (legIdx === 0 && vCur < varEnd && str[vCur] === '>') {
+              if (vCur + 4 > varEnd) {
+                diagnostics.errors.push('Tratta 1: intestazione Conditional Unique troncata.');
+              } else {
+                const begVer = str.slice(vCur, vCur + 1);
+                const verNum = str.slice(vCur + 1, vCur + 2);
+                const uniqLenHex = str.slice(vCur + 2, vCur + 4);
+                const uniqLen = parseHexLen(uniqLenHex, 'Unique Conditional Length', diagnostics);
+
+                addSeg('cu', 'Beginning of Version', vCur, begVer, 'Inizio sezione condizionale', 0);
+                addSeg('cu', 'Version Number', vCur + 1, verNum, 'Versione IATA ' + verNum, 0);
+                addSeg('cu', 'Unique Conditional Length', vCur + 2, uniqLenHex, uniqLen !== null ? uniqLen + ' caratteri' : 'Non valido', 0);
+                vCur += 4;
+
+                if (uniqLen !== null) {
+                  let uEnd = vCur + uniqLen;
+                  if (uEnd > varEnd) {
+                    diagnostics.warnings.push('Unique Conditional Length (' + uniqLen + ') supera il blocco variabile della Tratta 1.');
+                    uEnd = varEnd;
+                  }
+
+                  conditionalUnique = { version: verNum, rawLength: uniqLen };
+                  const cuFields = [
+                    { key: 'passengerDescription', label: 'Passenger Description', len: 1 },
+                    { key: 'sourceOfCheckIn', label: 'Source of Check-in', len: 1 },
+                    { key: 'sourceOfIssuance', label: 'Source of BP Issuance', len: 1 },
+                    { key: 'dateOfIssue', label: 'Date of Issue (YDDD)', len: 4 },
+                    { key: 'documentType', label: 'Document Type', len: 1 },
+                    { key: 'airlineIssuer', label: 'Airline Issuer', len: 3 },
+                    { key: 'baggageTag1', label: 'Baggage Tag 1', len: 13 },
+                    { key: 'baggageTag2', label: '1st Non-Consecutive Baggage Tag', len: 13 },
+                    { key: 'baggageTag3', label: '2nd Non-Consecutive Baggage Tag', len: 13 }
+                  ];
+
+                  for (let f = 0; f < cuFields.length && vCur < uEnd; f++) {
+                    const spec = cuFields[f];
+                    const take = Math.min(spec.len, uEnd - vCur);
+                    const val = str.slice(vCur, vCur + take);
+                    let decoded = val.trim();
+
+                    if (spec.key === 'passengerDescription') {
+                      decoded = PASSENGER_DESC_MAP[val] || val;
+                    } else if (spec.key === 'sourceOfCheckIn' || spec.key === 'sourceOfIssuance') {
+                      decoded = SOURCE_MAP[val] || val;
+                    } else if (spec.key === 'dateOfIssue') {
+                      issueDateObj = resolveIssueDate(val, refYear);
+                      decoded = issueDateObj ? issueDateObj.formatted + ' (YDDD ' + val + ')' : val;
+                      conditionalUnique.dateOfIssueFormatted = issueDateObj ? issueDateObj.formatted : null;
+                    } else if (spec.key === 'documentType') {
+                      decoded = DOC_TYPE_MAP[val] || val;
+                    } else if (spec.key === 'airlineIssuer') {
+                      const ac = val.trim();
+                      decoded = ac + (AIRLINES[ac] ? ' — ' + AIRLINES[ac] : '');
+                    }
+
+                    conditionalUnique[spec.key] = val.trim();
+                    conditionalUnique[spec.key + 'Decoded'] = decoded;
+                    addSeg('cu', spec.label, vCur, val, decoded, 0);
+                    vCur += take;
+                  }
+                  vCur = uEnd;
+                }
+              }
+            }
+
+            // 3b. Conditional Repeated (su OGNI tratta se restano almeno 2 caratteri)
+            if (vCur + 2 <= varEnd) {
+              const repLenHex = str.slice(vCur, vCur + 2);
+              const repLen = parseHexLen(repLenHex, 'Tratta ' + (legIdx + 1) + ' Repeated Conditional Length', diagnostics);
+              addSeg('cr', 'Repeated Conditional Length', vCur, repLenHex, repLen !== null ? repLen + ' caratteri' : 'Non valido', legIdx);
+              vCur += 2;
+
+              if (repLen !== null) {
+                let rEnd = vCur + repLen;
+                if (rEnd > varEnd) {
+                  diagnostics.warnings.push('Tratta ' + (legIdx + 1) + ': Repeated Conditional Length (' + repLen + ') supera il blocco variabile.');
+                  rEnd = varEnd;
+                }
+
+                const cr = {};
+                const crFields = [
+                  { key: 'airlineNumericCode', label: 'Airline Numeric Code', len: 3 },
+                  { key: 'documentSerialNumber', label: 'Document Form / Serial', len: 10 },
+                  { key: 'selecteeIndicator', label: 'Selectee Indicator', len: 1 },
+                  { key: 'intlDocVerification', label: 'International Doc Verification', len: 1 },
+                  { key: 'marketingCarrier', label: 'Marketing Carrier', len: 3 },
+                  { key: 'ffAirline', label: 'Frequent Flyer Airline', len: 3 },
+                  { key: 'ffNumber', label: 'Frequent Flyer Number', len: 16 },
+                  { key: 'idAdIndicator', label: 'ID/AD Indicator', len: 1 },
+                  { key: 'freeBaggageAllowance', label: 'Free Baggage Allowance', len: 3 },
+                  { key: 'fastTrack', label: 'Fast Track', len: 1 }
+                ];
+
+                for (let f = 0; f < crFields.length && vCur < rEnd; f++) {
+                  const spec = crFields[f];
+                  const take = Math.min(spec.len, rEnd - vCur);
+                  const val = str.slice(vCur, vCur + take);
+                  let decoded = val.trim();
+
+                  if (spec.key === 'selecteeIndicator') {
+                    decoded = SELECTEE_MAP[val] || val;
+                  } else if (spec.key === 'intlDocVerification') {
+                    decoded = INTL_DOC_MAP[val] || val;
+                  } else if (spec.key === 'marketingCarrier' || spec.key === 'ffAirline') {
+                    const ac = val.trim();
+                    decoded = ac ? (ac + (AIRLINES[ac] ? ' — ' + AIRLINES[ac] : '')) : '';
+                  } else if (spec.key === 'freeBaggageAllowance') {
+                    decoded = decodeBaggageAllowance(val);
+                  } else if (spec.key === 'fastTrack') {
+                    decoded = val === 'Y' ? 'Sì (Fast Track attivo)' : (val === 'N' ? 'No' : val.trim());
+                  }
+
+                  cr[spec.key] = val.trim();
+                  cr[spec.key + 'Decoded'] = decoded;
+                  addSeg('cr', spec.label, vCur, val, decoded, legIdx);
+                  vCur += take;
+                }
+
+                if (cr.airlineNumericCode && cr.documentSerialNumber) {
+                  cr.eTicket13 = cr.airlineNumericCode + '-' + cr.documentSerialNumber;
+                }
+                legObj.conditionalRepeated = cr;
+                vCur = rEnd;
+              }
+            }
+
+            // 3c. Uso Individuale Compagnia Aerea (residui nel blocco variabile)
+            if (vCur < varEnd) {
+              const airlineUse = str.slice(vCur, varEnd);
+              legObj.airlineUse = airlineUse;
+              addSeg('au', 'Uso Individuale Compagnia', vCur, airlineUse, airlineUse.trim(), legIdx);
+            }
+
+            cursor = varEnd;
+          }
+
+          // Calcola data calendario del volo (ora che conosciamo eventuale issueDateObj)
+          const fDate = resolveFlightDate(julianDate, issueDateObj, refYear);
+          legObj.mandatory.flightDate = fDate;
+          if (!fDate) {
+            diagnostics.warnings.push('Tratta ' + (legIdx + 1) + ': giorno giuliano "' + julianDate + '" non valido.');
+          } else {
+            segments[dateSegIndex].decoded = fDate.formatted + ' (Giuliano ' + julianDate + ')';
+          }
+
+          legs.push(legObj);
+        }
+
+        // --- 4. SECURITY DATA (OPZIONALE, UNA VOLTA DOPO TUTTE LE TRATTE) ---
+        let security = null;
+        if (cursor < str.length) {
+          if (str[cursor] === '^') {
+            if (cursor + 4 > str.length) {
+              diagnostics.errors.push('Sezione Security Data troncata (intestazione incompleta).');
+            } else {
+              const begSec = str.slice(cursor, cursor + 1);
+              const secType = str.slice(cursor + 1, cursor + 2);
+              const secLenHex = str.slice(cursor + 2, cursor + 4);
+              const secLen = parseHexLen(secLenHex, 'Length of Security Data', diagnostics);
+
+              addSeg('sec', 'Beginning of Security Data', cursor, begSec, 'Inizio firma crittografica', null);
+              addSeg('sec', 'Type of Security Data', cursor + 1, secType, secType === '1' ? 'Firma Digitale PKI (1)' : 'Tipo ' + secType, null);
+              addSeg('sec', 'Length of Security Data', cursor + 2, secLenHex, secLen !== null ? secLen + ' caratteri' : 'Non valido', null);
+              cursor += 4;
+
+              if (secLen !== null) {
+                const avail = str.length - cursor;
+                if (avail < secLen) {
+                  diagnostics.errors.push('Security Data troncati: dichiarati ' + secLen + ' caratteri, disponibili ' + avail + '.');
+                }
+                const secData = str.slice(cursor, cursor + Math.min(secLen, avail));
+                addSeg('sec', 'Security Data (Firma)', cursor, secData, secData.length + ' caratteri', null);
+                cursor += secData.length;
+
+                security = {
+                  type: secType,
+                  typeLabel: secType === '1' ? 'Firma Digitale PKI' : 'Tipo ' + secType,
+                  declaredLength: secLen,
+                  data: secData
+                };
+              }
+            }
+          }
+
+          if (cursor < str.length) {
+            const trailing = str.slice(cursor);
+            diagnostics.warnings.push('Presenti ' + trailing.length + ' caratteri extra non previsti al termine della stringa (offset ' + cursor + ').');
+            addSeg('au', 'Dati Residui Extra', cursor, trailing, trailing, null);
+          }
+        }
+
+        return {
+          valid: diagnostics.errors.length === 0,
+          diagnostics: diagnostics,
+          raw: str,
+          segments: segments,
+          mandatoryUnique: mandatoryUnique,
+          conditionalUnique: conditionalUnique,
+          legs: legs,
+          security: security
+        };
+      }
+
+      /* ========================================================================
+         6. RENDERING SICURO (SOLO DOM API + textContent, ZERO innerHTML)
+         ======================================================================== */
+      function buildKeyValueTable(rows) {
+        const wrap = createEl('div', 'table-wrap');
+        const table = createEl('table');
+        const thead = createEl('thead');
+        const htr = createEl('tr');
+        ['Campo', 'Valore Decodificato', 'Grezzo'].forEach(function (h) {
+          htr.appendChild(createEl('th', '', h));
+        });
+        thead.appendChild(htr);
+        table.appendChild(thead);
+
+        const tbody = createEl('tbody');
+        rows.forEach(function (r) {
+          const tr = createEl('tr');
+          tr.appendChild(createEl('td', '', r.label));
+          tr.appendChild(createEl('td', '', r.value || '—'));
+          tr.appendChild(createEl('td', 'mono-cell', r.raw !== undefined ? r.raw : '—'));
+          tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+        wrap.appendChild(table);
+        return wrap;
+      }
+
+      function renderBoardingPasses(res) {
+        clearNode(el.bpPreview);
+        const paxName = res.mandatoryUnique.passengerName.full;
+
+        res.legs.forEach(function (leg, idx) {
+          const m = leg.mandatory;
+          const cr = leg.conditionalRepeated || {};
+
+          const card = createEl('article', 'boarding-pass');
+
+          // Top bar
+          const top = createEl('div', 'bp-top');
+          const airlineBox = createEl('div', 'bp-airline');
+          airlineBox.appendChild(createEl('span', 'bp-airline-code', m.carrier || '??'));
+          airlineBox.appendChild(createEl('span', 'bp-airline-name', m.carrierName));
+          top.appendChild(airlineBox);
+          top.appendChild(createEl('span', 'bp-leg-tag', 'Tratta ' + (idx + 1) + ' di ' + res.legs.length));
+          card.appendChild(top);
+
+          // Body
+          const body = createEl('div', 'bp-body');
+          const main = createEl('div', 'bp-main');
+
+          // Route
+          const route = createEl('div', 'bp-route');
+          const dep = createEl('div', 'bp-airport');
+          dep.appendChild(createEl('div', 'bp-iata', m.from));
+          dep.appendChild(createEl('div', 'bp-city', m.fromName));
+
+          const mid = createEl('div', 'bp-plane-divider');
+          mid.appendChild(createEl('span', '', '✈'));
+          mid.appendChild(createEl('span', 'bp-flight-pill', m.carrier + ' ' + m.flightNumber));
+
+          const arr = createEl('div', 'bp-airport right');
+          arr.appendChild(createEl('div', 'bp-iata', m.to));
+          arr.appendChild(createEl('div', 'bp-city', m.toName));
+
+          route.appendChild(dep);
+          route.appendChild(mid);
+          route.appendChild(arr);
+          main.appendChild(route);
+
+          // Main fields
+          const fields = createEl('div', 'bp-fields');
+          const fieldData = [
+            { label: 'Passeggero', val: paxName },
+            { label: 'Data Volo', val: m.flightDate ? m.flightDate.formatted : ('Giuliano ' + m.julianDate) },
+            { label: 'Classe', val: m.compartmentLabel + ' (' + m.compartment + ')' },
+            { label: 'PNR / Prenotazione', val: m.pnr, mono: true }
+          ];
+          fieldData.forEach(function (f) {
+            const box = createEl('div');
+            box.appendChild(createEl('div', 'bp-field-label', f.label));
+            box.appendChild(createEl('div', 'bp-field-val' + (f.mono ? ' mono' : ''), f.val));
+            fields.appendChild(box);
+          });
+          main.appendChild(fields);
+
+          // Badges
+          const badges = createEl('div', 'bp-badges');
+          badges.appendChild(createEl('span', 'pill', 'Stato: ' + m.passengerStatusLabel));
+          if (cr.fastTrack === 'Y') {
+            badges.appendChild(createEl('span', 'pill success', 'Fast Track'));
+          }
+          if (cr.selecteeIndicator === '1') {
+            badges.appendChild(createEl('span', 'pill danger', 'SSSS — Controllo Aggiuntivo'));
+          } else if (cr.selecteeIndicator === '3') {
+            badges.appendChild(createEl('span', 'pill accent', 'TSA PreCheck'));
+          }
+          if (cr.freeBaggageAllowanceDecoded) {
+            badges.appendChild(createEl('span', 'pill accent', 'Bagaglio: ' + cr.freeBaggageAllowanceDecoded));
+          }
+          if (cr.eTicket13) {
+            badges.appendChild(createEl('span', 'pill', 'E-Ticket: ' + cr.eTicket13));
+          }
+          main.appendChild(badges);
+
+          // Stub
+          const stub = createEl('div', 'bp-stub');
+          const stubFields = [
+            { label: 'Posto', val: m.seat, cls: 'seat' },
+            { label: 'Sequenza Check-in', val: '#' + (m.checkInSequence || '—'), cls: 'mono' },
+            { label: 'Biglietto Elettronico', val: res.mandatoryUnique.electronicTicketLabel, cls: '' }
+          ];
+          stubFields.forEach(function (sf) {
+            const box = createEl('div');
+            box.appendChild(createEl('div', 'bp-field-label', sf.label));
+            box.appendChild(createEl('div', 'bp-field-val' + (sf.cls ? ' ' + sf.cls : ''), sf.val));
+            stub.appendChild(box);
+          });
+
+          body.appendChild(main);
+          body.appendChild(stub);
+          card.appendChild(body);
+          el.bpPreview.appendChild(card);
+        });
+      }
+
+      function renderPassengerTab(res) {
+        clearNode(el.tabPassenger);
+        const mu = res.mandatoryUnique;
+        el.tabPassenger.appendChild(createEl('h3', 'section-subtitle', 'Mandatory Unique (23 caratteri)'));
+        el.tabPassenger.appendChild(buildKeyValueTable([
+          { label: 'Format Code', value: mu.formatCode === 'M' ? 'M — Standard Multi-Leg' : mu.formatCode, raw: mu.formatCode },
+          { label: 'Numero di Tratte', value: String(mu.numberOfLegs), raw: String(mu.numberOfLegs) },
+          { label: 'Cognome', value: mu.passengerName.surname, raw: mu.passengerNameRaw },
+          { label: 'Nome', value: mu.passengerName.givenName || '—', raw: mu.passengerNameRaw },
+          { label: 'Titolo', value: mu.passengerName.title || '—', raw: mu.passengerName.title || '' },
+          { label: 'Indicatore Biglietto Elettronico', value: mu.electronicTicketLabel, raw: mu.electronicTicketIndicator }
+        ]));
+
+        if (res.conditionalUnique) {
+          const cu = res.conditionalUnique;
+          el.tabPassenger.appendChild(createEl('h3', 'section-subtitle', 'Conditional Unique (Versione IATA ' + cu.version + ')'));
+          const rows = [
+            { label: 'Versione BCBP', value: 'Versione ' + cu.version, raw: cu.version },
+            { label: 'Descrizione Passeggero', value: cu.passengerDescriptionDecoded, raw: cu.passengerDescription },
+            { label: 'Canale Check-in', value: cu.sourceOfCheckInDecoded, raw: cu.sourceOfCheckIn },
+            { label: 'Canale Emissione BP', value: cu.sourceOfIssuanceDecoded, raw: cu.sourceOfIssuance },
+            { label: 'Data Emissione BP', value: cu.dateOfIssueDecoded, raw: cu.dateOfIssue },
+            { label: 'Tipo Documento', value: cu.documentTypeDecoded, raw: cu.documentType },
+            { label: 'Compagnia Emittente', value: cu.airlineIssuerDecoded, raw: cu.airlineIssuer }
+          ];
+          if (cu.baggageTag1) rows.push({ label: 'Etichetta Bagaglio 1', value: cu.baggageTag1, raw: cu.baggageTag1 });
+          if (cu.baggageTag2) rows.push({ label: 'Etichetta Bagaglio Non Consecutiva 1', value: cu.baggageTag2, raw: cu.baggageTag2 });
+          if (cu.baggageTag3) rows.push({ label: 'Etichetta Bagaglio Non Consecutiva 2', value: cu.baggageTag3, raw: cu.baggageTag3 });
+          el.tabPassenger.appendChild(buildKeyValueTable(rows));
+        }
+      }
+
+      function renderLegsTab(res) {
+        clearNode(el.tabLegs);
+        res.legs.forEach(function (leg, idx) {
+          const m = leg.mandatory;
+          el.tabLegs.appendChild(createEl('h3', 'section-subtitle', 'Tratta ' + (idx + 1) + ': ' + m.from + ' → ' + m.to + ' (' + m.carrier + ' ' + m.flightNumber + ')'));
+
+          const rows = [
+            { label: 'PNR Compagnia Operativa', value: m.pnr, raw: m.pnr },
+            { label: 'Aeroporto Partenza', value: m.from + ' — ' + m.fromName, raw: m.from },
+            { label: 'Aeroporto Arrivo', value: m.to + ' — ' + m.toName, raw: m.to },
+            { label: 'Compagnia Operativa', value: m.carrier + ' — ' + m.carrierName, raw: m.carrier },
+            { label: 'Numero Volo', value: m.flightNumber, raw: m.flightNumber },
+            { label: 'Data Volo', value: m.flightDate ? m.flightDate.formatted + ' (' + m.flightDate.iso + ')' : 'Non valida', raw: m.julianDate },
+            { label: 'Classe / Compartimento', value: m.compartmentLabel, raw: m.compartment },
+            { label: 'Posto', value: m.seat, raw: m.seatRaw },
+            { label: 'Numero Sequenza Check-in', value: m.checkInSequence, raw: m.checkInSequence },
+            { label: 'Stato Passeggero', value: m.passengerStatusLabel, raw: m.passengerStatus }
+          ];
+
+          if (leg.conditionalRepeated) {
+            const cr = leg.conditionalRepeated;
+            if (cr.eTicket13) rows.push({ label: 'Numero E-Ticket (13 cifre)', value: cr.eTicket13, raw: cr.airlineNumericCode + cr.documentSerialNumber });
+            if (cr.selecteeIndicator !== undefined) rows.push({ label: 'Selectee Indicator', value: cr.selecteeIndicatorDecoded, raw: cr.selecteeIndicator });
+            if (cr.intlDocVerification !== undefined) rows.push({ label: 'Verifica Documenti Internazionali', value: cr.intlDocVerificationDecoded, raw: cr.intlDocVerification });
+            if (cr.marketingCarrier) rows.push({ label: 'Marketing Carrier', value: cr.marketingCarrierDecoded, raw: cr.marketingCarrier });
+            if (cr.ffAirline || cr.ffNumber) rows.push({ label: 'Frequent Flyer', value: [cr.ffAirlineDecoded, cr.ffNumber].filter(Boolean).join(' — '), raw: (cr.ffAirline || '') + ' ' + (cr.ffNumber || '') });
+            if (cr.idAdIndicator) rows.push({ label: 'ID/AD Indicator', value: cr.idAdIndicator, raw: cr.idAdIndicator });
+            if (cr.freeBaggageAllowance) rows.push({ label: 'Franchigia Bagaglio', value: cr.freeBaggageAllowanceDecoded, raw: cr.freeBaggageAllowance });
+            if (cr.fastTrack) rows.push({ label: 'Fast Track', value: cr.fastTrackDecoded, raw: cr.fastTrack });
+          }
+
+          if (leg.airlineUse) {
+            rows.push({ label: 'Uso Individuale Compagnia Aerea', value: leg.airlineUse.trim(), raw: leg.airlineUse });
+          }
+
+          el.tabLegs.appendChild(buildKeyValueTable(rows));
+        });
+      }
+
+      function renderSecurityTab(res) {
+        clearNode(el.tabSecurity);
+        if (!res.security) {
+          el.tabSecurity.appendChild(createEl('p', '', 'Nessun blocco Security Data (firma crittografica ^) presente in questa carta d\'imbarco.'));
+          return;
+        }
+        const s = res.security;
+        el.tabSecurity.appendChild(createEl('h3', 'section-subtitle', 'Blocco Security Data (Firma Digitale)'));
+        el.tabSecurity.appendChild(buildKeyValueTable([
+          { label: 'Tipo di Sicurezza', value: s.typeLabel, raw: s.type },
+          { label: 'Lunghezza Dichiarata', value: s.declaredLength + ' caratteri', raw: s.declaredLength.toString(16).toUpperCase().padStart(2, '0') },
+          { label: 'Dati Firma (Payload)', value: s.data.length + ' caratteri letti', raw: s.data }
+        ]));
+      }
+
+      function renderRawTab(res) {
+        clearNode(el.tabRaw);
+
+        const legend = createEl('div', 'raw-legend');
+        [
+          { cls: 'seg-mu', text: 'Mandatory Unique' },
+          { cls: 'seg-mr', text: 'Mandatory Repeated' },
+          { cls: 'seg-cu', text: 'Conditional Unique' },
+          { cls: 'seg-cr', text: 'Conditional Repeated' },
+          { cls: 'seg-au', text: 'Uso Compagnia / Extra' },
+          { cls: 'seg-sec', text: 'Security Data' }
+        ].forEach(function (item) {
+          legend.appendChild(createEl('span', 'legend-item ' + item.cls, item.text));
+        });
+        el.tabRaw.appendChild(legend);
+
+        const strip = createEl('div', 'raw-strip');
+        const detailBox = createEl('div', 'raw-detail-box');
+
+        function updateDetail(seg) {
+          clearNode(detailBox);
+          const items = [
+            { k: 'Campo', v: seg.label },
+            { k: 'Offset / Lunghezza', v: 'Da ' + seg.offset + ' a ' + (seg.offset + seg.length - 1) + ' (' + seg.length + ' char)' },
+            { k: 'Valore Grezzo', v: '"' + seg.raw + '"' },
+            { k: 'Valore Decodificato', v: seg.decoded || '—' }
+          ];
+          items.forEach(function (it) {
+            const b = createEl('div');
+            b.appendChild(createEl('div', 'bp-field-label', it.k));
+            b.appendChild(createEl('div', 'bp-field-val mono', it.v));
+            detailBox.appendChild(b);
+          });
+        }
+
+        const segNodes = [];
+        res.segments.forEach(function (seg, idx) {
+          const span = createEl('span', 'raw-seg seg-' + seg.category, seg.raw);
+          span.title = seg.label + ' [offset ' + seg.offset + ', len ' + seg.length + ']: ' + (seg.decoded || seg.raw);
+          span.addEventListener('click', function () {
+            segNodes.forEach(function (n) { n.classList.remove('selected'); });
+            span.classList.add('selected');
+            selectedSegmentIndex = idx;
+            updateDetail(seg);
+          });
+          span.addEventListener('mouseenter', function () {
+            if (selectedSegmentIndex === -1) updateDetail(seg);
+          });
+          segNodes.push(span);
+          strip.appendChild(span);
+        });
+
+        el.tabRaw.appendChild(strip);
+        el.tabRaw.appendChild(detailBox);
+
+        if (res.segments.length > 0) {
+          updateDetail(res.segments[0]);
+        }
+      }
+
+      function renderStatus(res) {
+        el.statusBanner.className = 'status-banner visible';
+        clearNode(el.diagList);
+
+        const hasErr = res.diagnostics.errors.length > 0;
+        const hasWarn = res.diagnostics.warnings.length > 0;
+
+        if (hasErr) {
+          el.statusBanner.classList.add('error');
+          el.statusTitle.textContent = 'Errore di formato IATA BCBP';
+        } else if (hasWarn) {
+          el.statusBanner.classList.add('warning');
+          el.statusTitle.textContent = 'Valido con avvisi';
+        } else {
+          el.statusBanner.classList.add('valid');
+          el.statusTitle.textContent = 'Stringa IATA BCBP valida';
+        }
+
+        el.statusMeta.textContent = res.raw.length + ' caratteri · ' + res.legs.length + (res.legs.length === 1 ? ' tratta' : ' tratte') + (res.security ? ' · Firma presente' : '');
+
+        if (hasErr || hasWarn) {
+          el.diagList.classList.remove('hidden');
+          res.diagnostics.errors.forEach(function (e) {
+            el.diagList.appendChild(createEl('li', '', 'Errore: ' + e));
+          });
+          res.diagnostics.warnings.forEach(function (w) {
+            el.diagList.appendChild(createEl('li', '', 'Avviso: ' + w));
+          });
+        } else {
+          el.diagList.classList.add('hidden');
+        }
+      }
+
+      /* ========================================================================
+         7. ESPORTAZIONE SICURA (JSON + CSV ANTI FORMULA-INJECTION)
+         ======================================================================== */
+      function sanitizeCsvCell(value) {
+        let str = value === null || value === undefined ? '' : String(value);
+        // Protezione CSV Formula Injection
+        if (/^[=+\-@\t\r]/.test(str)) {
+          str = "'" + str;
+        }
+        if (/[",\n\r]/.test(str)) {
+          str = '"' + str.replace(/"/g, '""') + '"';
+        }
+        return str;
+      }
+
+      function buildCsv(res) {
+        const headers = [
+          'Tratta', 'Passeggero', 'PNR', 'Da', 'Aeroporto_Partenza', 'A', 'Aeroporto_Arrivo',
+          'Compagnia', 'Volo', 'Data_Volo', 'Classe', 'Posto', 'Sequenza_CheckIn',
+          'Stato_Passeggero', 'E_Ticket', 'Bagaglio', 'Fast_Track', 'Selectee', 'Firma_Presente'
+        ];
+        const lines = [headers.join(',')];
+        res.legs.forEach(function (leg, idx) {
+          const m = leg.mandatory;
+          const cr = leg.conditionalRepeated || {};
+          const row = [
+            idx + 1,
+            res.mandatoryUnique.passengerName.full,
+            m.pnr,
+            m.from,
+            m.fromName,
+            m.to,
+            m.toName,
+            m.carrierName,
+            m.carrier + ' ' + m.flightNumber,
+            m.flightDate ? m.flightDate.iso : m.julianDate,
+            m.compartmentLabel,
+            m.seat,
+            m.checkInSequence,
+            m.passengerStatusLabel,
+            cr.eTicket13 || '',
+            cr.freeBaggageAllowanceDecoded || '',
+            cr.fastTrack || '',
+            cr.selecteeIndicator || '',
+            res.security ? 'SI' : 'NO'
+          ];
+          lines.push(row.map(sanitizeCsvCell).join(','));
+        });
+        return lines.join('\r\n');
+      }
+
+      function downloadFile(content, filename, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      }
+
+      function copyTextSafe(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try {
+          ok = document.execCommand('copy');
+        } catch (e) {
+          ok = false;
+        }
+        document.body.removeChild(ta);
+        showToast(ok ? 'JSON copiato negli appunti!' : 'Impossibile copiare automaticamente.');
+      }
+
+      /* ========================================================================
+         8. ORCHESTRAZIONE & EVENTI UI
+         ======================================================================== */
+      function runDecode() {
+        let raw = el.input.value;
+        if (el.stripNewlines.checked) {
+          raw = raw.replace(/[\r\n]+/g, '');
+        }
+        el.charCount.textContent = raw.length + (raw.length === 1 ? ' carattere' : ' caratteri');
+        selectedSegmentIndex = -1;
+
+        if (!raw) {
+          lastResult = null;
+          el.statusBanner.className = 'status-banner';
+          el.resultsArea.classList.add('hidden');
+          el.emptyState.classList.remove('hidden');
+          el.copyJsonBtn.disabled = true;
+          el.downloadJsonBtn.disabled = true;
+          el.downloadCsvBtn.disabled = true;
+          return;
+        }
+
+        const refYear = parseInt(el.refYear.value, 10) || new Date().getFullYear();
+        const res = parseBCBP(raw, refYear);
+        lastResult = res;
+
+        renderStatus(res);
+        el.emptyState.classList.add('hidden');
+        el.resultsArea.classList.remove('hidden');
+
+        if (res.mandatoryUnique) {
+          renderBoardingPasses(res);
+          renderPassengerTab(res);
+          renderLegsTab(res);
+          renderSecurityTab(res);
+          renderRawTab(res);
+          el.copyJsonBtn.disabled = false;
+          el.downloadJsonBtn.disabled = false;
+          el.downloadCsvBtn.disabled = false;
+        } else {
+          clearNode(el.bpPreview);
+          clearNode(el.tabPassenger);
+          clearNode(el.tabLegs);
+          clearNode(el.tabSecurity);
+          renderRawTab(res);
+          el.copyJsonBtn.disabled = true;
+          el.downloadJsonBtn.disabled = true;
+          el.downloadCsvBtn.disabled = true;
+        }
+      }
+
+      function init() {
+        // Popola selettore anno di riferimento
+        const currentYear = new Date().getFullYear();
+        for (let y = currentYear + 2; y >= currentYear - 5; y--) {
+          const opt = createEl('option', '', String(y));
+          opt.value = String(y);
+          if (y === currentYear) opt.selected = true;
+          el.refYear.appendChild(opt);
+        }
+
+        // Eventi input in tempo reale
+        el.input.addEventListener('input', runDecode);
+        el.refYear.addEventListener('change', runDecode);
+        el.stripNewlines.addEventListener('change', runDecode);
+        el.decodeBtn.addEventListener('click', runDecode);
+
+        // Pulisci tutto (rimozione immediata dati sensibili)
+        el.clearBtn.addEventListener('click', function () {
+          el.input.value = '';
+          lastResult = null;
+          runDecode();
+          showToast('Tutti i dati sensibili sono stati rimossi.');
+        });
+
+        // Esempi pronti
+        document.querySelectorAll('.example-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const id = btn.getAttribute('data-example');
+            if (EXAMPLES[id]) {
+              el.input.value = EXAMPLES[id];
+              runDecode();
+              showToast('Esempio ' + id + ' caricato.');
+            }
+          });
+        });
+
+        // Tabs
+        document.querySelectorAll('.tab-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const target = btn.getAttribute('data-tab');
+            document.querySelectorAll('.tab-btn').forEach(function (b) {
+              b.classList.remove('active');
+              b.setAttribute('aria-selected', 'false');
+            });
+            document.querySelectorAll('.tab-panel').forEach(function (p) {
+              p.classList.remove('active');
+            });
+            btn.classList.add('active');
+            btn.setAttribute('aria-selected', 'true');
+            const panel = document.getElementById('tab-' + target);
+            if (panel) panel.classList.add('active');
+          });
+        });
+
+        // Export
+        el.copyJsonBtn.addEventListener('click', function () {
+          if (!lastResult) return;
+          copyTextSafe(JSON.stringify(lastResult, null, 2));
+        });
+
+        el.downloadJsonBtn.addEventListener('click', function () {
+          if (!lastResult) return;
+          downloadFile(JSON.stringify(lastResult, null, 2), 'bcbp_decoded.json', 'application/json;charset=utf-8');
+          showToast('File JSON scaricato.');
+        });
+
+        el.downloadCsvBtn.addEventListener('click', function () {
+          if (!lastResult) return;
+          downloadFile(buildCsv(lastResult), 'bcbp_decoded.csv', 'text/csv;charset=utf-8');
+          showToast('File CSV scaricato (protetto da formula injection).');
+        });
+
+        // Toggle Tema Chiaro / Scuro
+        el.themeToggle.addEventListener('click', function () {
+          const html = document.documentElement;
+          const isDark = html.getAttribute('data-theme') === 'dark';
+          html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+          el.themeLabel.textContent = isDark ? 'Tema Scuro' : 'Tema Chiaro';
+        });
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
