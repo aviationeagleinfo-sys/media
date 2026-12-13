@@ -965,7 +965,8 @@
       const PASSENGER_DESC_MAP = {
         '0': 'Adulto', '1': 'Uomo', '2': 'Donna', '3': 'Bambino',
         '4': 'Neonato (Infant)', '5': 'Nessun passeggero / Bagaglio in cabina',
-        '6': 'Adulto con neonato', '7': 'Minore non accompagnato', 'X': 'Non specificato'
+        '6': 'Adulto con neonato', '7': 'Minore non accompagnato', 'X': 'Genere non specificato (v8)',
+'U': 'Genere non dichiarato (v8)'
       };
 
       const SOURCE_MAP = {
@@ -1313,26 +1314,45 @@
             let vCur = varStart;
 
             // 3a. Conditional Unique (SOLO sulla prima tratta se inizia con '>')
-            if (legIdx === 0 && vCur < varEnd && str[vCur] === '>') {
-              if (vCur + 4 > varEnd) {
-                diagnostics.errors.push('Tratta 1: intestazione Conditional Unique troncata.');
-              } else {
-                const begVer = str.slice(vCur, vCur + 1);
-                const verNum = str.slice(vCur + 1, vCur + 2);
-                const uniqLenHex = str.slice(vCur + 2, vCur + 4);
-                const uniqLen = parseHexLen(uniqLenHex, 'Unique Conditional Length', diagnostics);
+            const hasStdVerPrefix = vCur < varEnd && str[vCur] === '>';
+const hasAltVerPrefix =
+  vCur + 4 <= varEnd &&
+  str[vCur] === '|' &&
+  /^[1-8][0-9A-Fa-f]{2}$/.test(str.slice(vCur + 1, vCur + 4));
 
-                addSeg('cu', 'Beginning of Version', vCur, begVer, 'Inizio sezione condizionale', 0);
-                addSeg('cu', 'Version Number', vCur + 1, verNum, 'Versione IATA ' + verNum, 0);
-                addSeg('cu', 'Unique Conditional Length', vCur + 2, uniqLenHex, uniqLen !== null ? uniqLen + ' caratteri' : 'Non valido', 0);
-                vCur += 4;
+if (legIdx === 0 && (hasStdVerPrefix || hasAltVerPrefix)) {
+  if (vCur + 4 > varEnd) {
+    diagnostics.errors.push('Tratta 1: intestazione Conditional Unique troncata.');
+  } else {
+    const begVer = str.slice(vCur, vCur + 1);
+    const verNum = str.slice(vCur + 1, vCur + 2);
+    const uniqLenHex = str.slice(vCur + 2, vCur + 4);
+    const uniqLen = parseHexLen(uniqLenHex, 'Unique Conditional Length', diagnostics);
 
-                if (uniqLen !== null) {
-                  let uEnd = vCur + uniqLen;
-                  if (uEnd > varEnd) {
-                    diagnostics.warnings.push('Unique Conditional Length (' + uniqLen + ') supera il blocco variabile della Tratta 1.');
-                    uEnd = varEnd;
-                  }
+    if (hasAltVerPrefix) {
+      diagnostics.warnings.push(
+        'Tratta 1: marcatore versione non standard "' + begVer + verNum + '" al posto di ">' + verNum + '" (interpretato come Conditional Unique v' + verNum + ').'
+      );
+    }
+
+    addSeg(
+      'cu',
+      'Beginning of Version',
+      vCur,
+      begVer,
+      hasAltVerPrefix ? 'Inizio sezione condizionale (variante non standard "|")' : 'Inizio sezione condizionale',
+      0
+    );
+    addSeg('cu', 'Version Number', vCur + 1, verNum, 'Versione IATA ' + verNum, 0);
+    addSeg('cu', 'Unique Conditional Length', vCur + 2, uniqLenHex, uniqLen !== null ? uniqLen + ' caratteri' : 'Non valido', 0);
+    vCur += 4;
+
+    if (uniqLen !== null) {
+      let uEnd = vCur + uniqLen;
+      if (uEnd > varEnd) {
+        diagnostics.warnings.push('Unique Conditional Length (' + uniqLen + ') supera il blocco variabile della Tratta 1.');
+        uEnd = varEnd;
+      }
 
                   conditionalUnique = { version: verNum, rawLength: uniqLen };
                   const cuFields = [
